@@ -77,10 +77,7 @@ def find_portable_browser(custom_path: Optional[str] = None) -> str:
     )
 
 
-def get_browser_isolation_flags(
-    allowed_host: str = "127.0.0.1",
-    allowed_port: Optional[int] = None,
-) -> List[str]:
+def get_browser_isolation_flags(allowed_host: str = "127.0.0.1", allowed_port: Optional[int] = None) -> List[str]:
     """
     Return Chromium command-line flags that strictly isolate browser network access:
     - routes all external network requests to an unroutable blackhole address (127.0.0.1:9 discard port)
@@ -98,11 +95,7 @@ def get_browser_isolation_flags(
     ]
 
 
-def compare_screenshots(
-    image1_path: str,
-    image2_path: str,
-    diff_output_path: Optional[str] = None,
-) -> Dict[str, Any]:
+def compare_screenshots(image1_path: str, image2_path: str, diff_output_path: Optional[str] = None) -> Dict[str, Any]:
     """
     Compare two screenshots using Pillow (PIL) and return quantitative similarity metrics.
 

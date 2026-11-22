@@ -6,9 +6,9 @@ for files and raw bytes to prevent redundant implementations and avoid memory
 exhaustion on large archival packages or WARC records.
 """
 
-import hashlib
 import os
 import queue
+import hashlib
 import threading
 from typing import Sequence, Tuple, Union
 
@@ -22,22 +22,19 @@ def _create_hasher(algorithm: str):
         return hashlib.sha256()
     if algo_clean == "md5":
         return hashlib.md5()
-    raise ValueError(f"Unsupported hashing algorithm: {algorithm!r}")
+    else:
+        raise ValueError(f"Unsupported hashing algorithm: {algorithm!r}")
 
 
 def _validate_chunk_size(chunk_size: int) -> None:
     """Validate that chunk_size is a positive integer."""
     if not isinstance(chunk_size, int) or isinstance(chunk_size, bool):
         raise TypeError(f"chunk_size must be an integer, got {type(chunk_size).__name__}")
-    if chunk_size <= 0:
-        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size}")
+    if not isinstance(chunk_size, int) or chunk_size <= 0:
+        raise ValueError(f"chunk_size must be a positive integer, got {chunk_size} of tpye {type(chunk_size).__name__}")
 
 
-def _hash_stream(
-    stream,
-    algorithms: Sequence[str],
-    chunk_size: int,
-) -> Tuple[list[str], int]:
+def _hash_stream(stream, algorithms: Sequence[str], chunk_size: int) -> Tuple[list[str], int]:
     """
     Process an open binary stream in chunks, updating hash states in a single pass.
 
@@ -47,6 +44,7 @@ def _hash_stream(
     if not algorithms:
         raise ValueError("At least one algorithm must be specified")
 
+    _validate_chunk_size(chunk_size)
     hashers = [_create_hasher(algo) for algo in algorithms]
     total_bytes = 0
 
@@ -59,16 +57,24 @@ def _hash_stream(
 
 
 def _hash_file(
-    file_path: Union[str, os.PathLike],
-    algorithms: Sequence[str],
-    chunk_size: int = DEFAULT_CHUNK_SIZE,
+        file_path: Union[str, os.PathLike],
+        algorithms: Union[str, Sequence[str]],
+        chunk_size: int = DEFAULT_CHUNK_SIZE,
 ) -> Tuple[list[str], int]:
     """
     Validate chunk_size, open file, and compute digests and byte count in a single pass.
     """
-    _validate_chunk_size(chunk_size)
-    with open(file_path, "rb") as f:
-        return _hash_stream(f, algorithms, chunk_size)
+    if isinstance(algorithms, str):
+        algorithms = [algorithms]
+    with open(file_path, "rb") as fh:
+        return _hash_stream(fh, algorithms, chunk_size)
+
+
+def hash_bytes(data: bytes, algorithm: str):
+    """Compute the hexadecimal algorithm-flavour digest of bytes."""
+    h = _create_hasher(algorithm)
+    h.update(data)
+    return h.hexdigest()
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -85,7 +91,7 @@ def md5_bytes(data: bytes) -> str:
     return h.hexdigest()
 
 
-def sha256_file(file_path: Union[str, os.PathLike], chunk_size: int = 65536) -> str:
+def sha256_file(file_path: Union[str, os.PathLike], chunk_size: int = DEFAULT_CHUNK_SIZE) -> str:
     """
     Compute the hexadecimal SHA-256 digest of a file using streaming chunks.
 
@@ -98,7 +104,7 @@ def sha256_file(file_path: Union[str, os.PathLike], chunk_size: int = 65536) -> 
     return digests[0]
 
 
-def md5_file(file_path: Union[str, os.PathLike], chunk_size: int = 65536) -> str:
+def md5_file(file_path: Union[str, os.PathLike], chunk_size: int = DEFAULT_CHUNK_SIZE) -> str:
     """
     Compute the hexadecimal MD5 digest of a file using streaming chunks.
 
@@ -112,9 +118,9 @@ def md5_file(file_path: Union[str, os.PathLike], chunk_size: int = 65536) -> str
 
 
 def compute_file_md5_and_sha256(
-    file_path: Union[str, os.PathLike],
-    chunk_size: int = 65536,
-    multithreaded: bool = False,
+        file_path: Union[str, os.PathLike],
+        chunk_size: int = DEFAULT_CHUNK_SIZE,
+        multithreaded: bool = False,
 ) -> Tuple[str, str, int]:
     """
     Compute MD5, SHA-256, and byte size of a file in a single pass without

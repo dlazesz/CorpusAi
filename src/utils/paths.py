@@ -6,14 +6,11 @@ do not escape base directories via parent traversal, absolute roots, drive quali
 or symlink redirection.
 """
 
-from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Tuple, Union
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 
-def resolve_contained_path(
-    base_dir: Union[str, Path],
-    relative_path: str,
-) -> Tuple[Path, str]:
+def resolve_contained_path(base_dir: Union[str, Path], relative_path: str) -> Tuple[Path, str]:
     """
     Safely resolve a candidate relative path inside a base directory.
 

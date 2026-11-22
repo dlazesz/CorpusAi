@@ -2,8 +2,8 @@
 Zenodo data models and status transition constants.
 """
 
+from datetime import datetime
 from dataclasses import asdict, dataclass, field
-import datetime
 from typing import Any, Dict, Optional
 
 # Status Constants
@@ -65,8 +65,7 @@ class UploadedArtifactRecord:
 class DepositReceipt:
     """
     Durable receipt tracking the outcome of an archival package deposit.
-    Maintained separately from ArchiveCatalog to prevent deposit failures from
-    invalidating valid crawls.
+    Maintained separately from ArchiveCatalog to prevent deposit failures from invalidating valid crawls.
     """
 
     receipt_id: str
@@ -91,10 +90,9 @@ class DepositReceipt:
 
     def to_dict(self) -> Dict[str, Any]:
         d = asdict(self)
-        d["artifact_inventory"] = {
-            k: v.to_dict() if hasattr(v, "to_dict") else v
-            for k, v in self.artifact_inventory.items()
-        }
+        d["artifact_inventory"] = {k: v.to_dict() if hasattr(v, "to_dict") else v
+                                   for k, v in self.artifact_inventory.items()
+                                   }
         return d
 
     @classmethod
@@ -107,20 +105,13 @@ class DepositReceipt:
         }
         return cls(**cleaned)
 
-    def transition_to(
-        self,
-        new_status: str,
-        error: Optional[str] = None,
-        error_category: Optional[str] = None,
-    ) -> None:
+    def transition_to(self, new_status: str, error: Optional[str] = None, error_category: Optional[str] = None) -> None:
         """Enforce permitted state transitions."""
         allowed = _VALID_TRANSITIONS.get(self.status, set())
         if new_status not in allowed:
-            raise ValueError(
-                f"Invalid deposit status transition from '{self.status}' to '{new_status}'."
-            )
+            raise ValueError(f"Invalid deposit status transition from '{self.status}' to '{new_status}'.")
         self.status = new_status
-        self.updated_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        self.updated_at = datetime.now(datetime.timezone.utc).isoformat()
         if error:
             self.last_error = error
             self.last_error_category = error_category or "UNKNOWN"

@@ -2,8 +2,8 @@
 Local deposit registry tracking receipts for archival runs.
 """
 
-import datetime
 import json
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, Optional, Union
 
@@ -26,8 +26,8 @@ class DepositRegistry:
         reg = cls(registry_path)
         path_obj = Path(registry_path)
         if path_obj.is_file():
-            with open(path_obj, "r", encoding="utf-8") as f:
-                data = json.load(f)
+            with open(path_obj, encoding="UTF-8") as fh:
+                data = json.load(fh)
                 for k, v in data.get("receipts", {}).items():
                     reg.receipts[k] = DepositReceipt.from_dict(v)
         return reg
@@ -36,7 +36,7 @@ class DepositRegistry:
         """Atomic write to disk to prevent corrupted state on interruption."""
         data = {
             "schema_version": "1",
-            "updated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "updated_at": datetime.now(timezone.utc).isoformat(),
             "receipts": {k: v.to_dict() for k, v in self.receipts.items()},
         }
         atomic_write_json(str(self.registry_path), data)
