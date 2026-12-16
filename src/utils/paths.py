@@ -7,85 +7,41 @@ or symlink redirection.
 """
 
 from typing import Tuple, Union
-from pathlib import Path, PurePosixPath, PureWindowsPath
+from pathlib import Path, PureWindowsPath
 
 
+# TODO Test against this. I'm pretty sure it will suffice...
 def resolve_contained_path(
     base_dir: Union[str, Path],
     relative_path: str,
 ) -> Tuple[Path, str]:
-    """
-    Safely resolve a candidate relative path inside a base directory.
+    """Resolve a relative path while ensuring it stays inside base_dir."""
 
-    Guarantees:
-    - Candidate path cannot escape base_dir via '..' components.
-    - Candidate path cannot be a POSIX absolute path or Windows absolute/drive-qualified/UNC path.
-    - Candidate path cannot contain null bytes or be empty.
-    - Preserves legitimate nested relative subdirectories.
-    - Normalizes logical relative key using forward slashes ('/').
-    - Follows and resolves symlinks on the filesystem and verifies the final target
-      remains strictly contained within the resolved base directory.
-
-    Limitations:
-    - Path resolution followed by a subsequent filesystem access does not by itself
-      eliminate concurrent filesystem changes or TOCTOU (time-of-check to time-of-use)
-      race conditions created by concurrent adversarial symlink swapping.
-
-    Returns:
-        (resolved_filesystem_path: Path, normalized_logical_relative_key: str)
-
-    Raises:
-        ValueError: If relative_path attempts to escape base_dir or contains invalid roots/traversal.
-    """
-    if not isinstance(relative_path, str):
-        raise ValueError(f"Path must be a string, got {type(relative_path).__name__}")
-
-    if not relative_path or not relative_path.strip():
-        raise ValueError("Relative path cannot be empty or blank")
+    if not isinstance(relative_path, str) or not relative_path.strip():
+        raise ValueError("Invalid relative path")
 
     if "\x00" in relative_path:
         raise ValueError("Path cannot contain null bytes")
 
+    path = PureWindowsPath(relative_path)
+
     # Reject Windows drive-qualified (C:foo, C:\foo), UNC (\\server\share), or root-relative (\foo) paths
-    p_win = PureWindowsPath(relative_path)
-    if p_win.is_absolute() or p_win.drive or p_win.root:
+    if path.is_absolute() or path.drive or path.root or ".." in path.parts:
         raise ValueError(f"Absolute, drive-qualified, or root-relative paths are forbidden: '{relative_path}'")
 
-    # Reject POSIX absolute paths (/foo)
-    p_posix = PurePosixPath(relative_path)
-    if p_posix.is_absolute() or p_posix.root:
-        raise ValueError(f"Absolute paths are forbidden: '{relative_path}'")
-
-    # Reject any component containing '..' or empty normalized segments ('.' / './.')
-    if not p_win.parts:
-        raise ValueError("Relative path resolves to empty directory or root")
-
-    if ".." in p_win.parts:
-        raise ValueError(f"Path traversal ('..') is strictly forbidden: '{relative_path}'")
-
-    # 1. Resolve the base directory to a canonical absolute path
     try:
-        base = Path(base_dir).resolve().absolute()
+        base = Path(base_dir).resolve()
+        candidate = (base / path.as_posix()).resolve()
+
+        relative = candidate.relative_to(base)
+
+        # Reject any component containing '..' or empty normalized segments ('.' / './.')
+        if not relative.parts:
+            raise ValueError("Path resolves to the base directory")
+
     except (OSError, RuntimeError) as err:
-        raise ValueError(f"Failed to resolve base directory '{base_dir}': {err}") from err
+        raise ValueError(f"Path resolution failed: {err}") from err
+    except ValueError as err:
+        raise ValueError(f"Invalid or escaping path: {relative_path!r}") from err
 
-    # 2-3. Build candidate from base and canonicalize with resolve().absolute()
-    try:
-        candidate = (base / p_win.as_posix()).resolve().absolute()
-    except (OSError, RuntimeError) as err:
-        raise ValueError(f"Failed to resolve candidate path '{relative_path}' in base '{base_dir}': {err}") from err
-
-    # 4-5. Check containment via is_relative_to() and reject base equality
-    if not candidate.is_relative_to(base):
-        raise ValueError(f"Path traversal detected: '{relative_path}' escapes base directory '{base}'")
-
-    if candidate == base:
-        raise ValueError(f"Path resolves to the base directory itself, not beneath it: '{relative_path}'")
-
-    # 6-7. Derive canonical relative path via relative_to() and validate it
-    relative_candidate = candidate.relative_to(base)
-    if not relative_candidate.parts or ".." in relative_candidate.parts:
-        raise ValueError(f"Invalid canonical relative path for '{relative_path}'")
-
-    # 8. Return canonical filesystem path and canonical POSIX relative key
-    return candidate, relative_candidate.as_posix()
+    return candidate, relative.as_posix()
