@@ -153,8 +153,9 @@ class ZenodoSandboxAdapter(RepositoryDepositClient):
                     data=data,
                     timeout=self.request_timeout,
                 ) as resp:
-                    resp_bytes = resp.content
+                    resp_bytes = resp.content  # TODO This saves a big file into memory...
                     code = resp.status_code
+                    # TODO use resp.json() instead of reinventing it
                     try:
                         resp_json = json.loads(resp_bytes.decode("UTF-8")) if resp_bytes else {}
                     except Exception:
@@ -311,6 +312,7 @@ class ZenodoSandboxAdapter(RepositoryDepositClient):
         record_url = links.get("html")
         doi = resp_data.get("metadata", {}).get("prereserve_doi", {}).get("doi") or resp_data.get("doi")
 
+        # TODO created_at and updated_at could be default values so they could be ommited in ALL instance creation!
         receipt = DepositReceipt(
             receipt_id=receipt_id,
             portal_id=portal_id,
